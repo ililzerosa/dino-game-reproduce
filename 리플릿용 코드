@@ -1,0 +1,242 @@
+import pygame
+import random
+import sys
+import os
+
+pygame.init()
+
+# ---------------- Basic ----------------
+WIDTH, HEIGHT = 800, 400
+win = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Dino Hell Mode")
+clock = pygame.time.Clock()
+
+WHITE = (255, 255, 255)
+
+# 폰트 안전 처리 (Replit 대응)
+try:
+    FONT = pygame.font.SysFont("arial", 20, bold=True)
+except:
+    FONT = pygame.font.Font(None, 24)
+
+CLEAR_SCORE = 100
+HIGHSCORE_FILE = "highscore.txt"
+
+# ---------------- Image Load ----------------
+def load_img(name, size=None):
+    img = pygame.image.load(name).convert_alpha()
+    if size:
+        img = pygame.transform.scale(img, size)
+    return img
+
+# 배경
+bg_images = {
+    1: load_img("bg_stage1.png", (WIDTH, HEIGHT)),
+    2: load_img("bg_stage2.png", (WIDTH, HEIGHT)),
+    3: load_img("bg_stage3.png", (WIDTH, HEIGHT)),
+    4: load_img("bg_stage4.png", (WIDTH, HEIGHT)),
+    5: load_img("bg_stage5.png", (WIDTH, HEIGHT)),
+}
+
+# 바닥
+ground_images = {
+    1: load_img("ground_stage1.png"),
+    2: load_img("ground_stage2.png"),
+    3: load_img("ground_stage3.png"),
+    4: load_img("ground_stage3.png"),
+    5: load_img("ground_stage3.png"),
+}
+
+# 장식
+jellyfish_img = load_img("jellyfish.png", (120, 120))
+bars_img = load_img("bars.png", (WIDTH, HEIGHT))
+
+player_img = load_img("player.png", (40, 50))
+obstacle_img = load_img("obstacle.png", (40, 70))
+
+# 엔딩 이미지
+gameover_imgs = [
+    load_img("fail1.png", (WIDTH, HEIGHT)),
+    load_img("fail2.png", (WIDTH, HEIGHT)),
+    load_img("fail3.png", (WIDTH, HEIGHT)),
+    load_img("fail4.png", (WIDTH, HEIGHT)),
+]
+clear_img = load_img("clear.png", (WIDTH, HEIGHT))
+
+# ---------------- High Score ----------------
+def load_highscore():
+    if os.path.exists(HIGHSCORE_FILE):
+        with open(HIGHSCORE_FILE, "r") as f:
+            return int(f.read())
+    return 0
+
+def save_highscore(score):
+    with open(HIGHSCORE_FILE, "w") as f:
+        f.write(str(score))
+
+# ---------------- Player ----------------
+class Player:
+    def __init__(self):
+        self.x = 50
+        self.y = HEIGHT - 80
+        self.vel_y = 0
+        self.gravity = 1
+        self.jump_power = -15
+        self.jump_count = 0
+        self.max_jump = 2
+        self.rect = player_img.get_rect(topleft=(self.x, self.y))
+
+    def update(self):
+        self.vel_y += self.gravity
+        self.y += self.vel_y
+        if self.y >= HEIGHT - 80:
+            self.y = HEIGHT - 80
+            self.vel_y = 0
+            self.jump_count = 0
+        self.rect.topleft = (self.x, self.y)
+
+    def jump(self):
+        if self.jump_count < self.max_jump:
+            self.vel_y = self.jump_power
+            self.jump_count += 1
+
+    def draw(self):
+        win.blit(player_img, (self.x, self.y))
+
+# ---------------- Obstacle ----------------
+class Obstacle:
+    def __init__(self, stage):
+        self.x = WIDTH + random.randint(0, 50)
+        self.y = HEIGHT - 70
+        self.speed = 12 + stage * 4
+        self.rect = obstacle_img.get_rect(topleft=(self.x, self.y))
+
+    def update(self):
+        self.x -= self.speed
+        self.rect.x = self.x
+
+    def draw(self):
+        win.blit(obstacle_img, (self.x, self.y))
+
+# ---------------- End Screen ----------------
+def end_screen(img, score, highscore):
+    while True:
+        clock.tick(60)
+        win.blit(img, (0, 0))
+
+        win.blit(FONT.render(f"Score : {score}", True, WHITE), (20, 20))
+        win.blit(FONT.render(f"High Score : {highscore}", True, WHITE), (20, 45))
+        win.blit(FONT.render("R : Restart   ESC : Quit", True, WHITE), (20, 75))
+
+        pygame.display.update()
+
+        for e in pygame.event.get():
+            if e.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if e.type == pygame.KEYDOWN:
+                if e.key == pygame.K_r:
+                    return
+                if e.key == pygame.K_ESCAPE:
+                    pygame.quit()
+                    sys.exit()
+
+# ---------------- Main ----------------
+def main():
+    player = Player()
+    obstacles = []
+    score = 0
+    stage = 1
+    spawn_timer = 60
+    highscore = load_highscore()
+
+    bg_x1, bg_x2 = 0, WIDTH
+    ground_x1, ground_x2 = 0, WIDTH
+
+    jelly_x = WIDTH
+    jelly_y = 120
+
+    while True:
+        clock.tick(60)
+
+        # 스테이지
+        if score >= 10: stage = 2
+        if score >= 25: stage = 3
+        if score >= 45: stage = 4
+        if score >= 70: stage = 5
+
+        # 클리어
+        if score >= CLEAR_SCORE:
+            if score > highscore:
+                save_highscore(score)
+                highscore = score
+            end_screen(clear_img, score, highscore)
+            return
+
+        # 배경
+        bg_x1 -= 6
+        bg_x2 -= 6
+        if bg_x1 <= -WIDTH: bg_x1 = WIDTH
+        if bg_x2 <= -WIDTH: bg_x2 = WIDTH
+        win.blit(bg_images[stage], (bg_x1, 0))
+        win.blit(bg_images[stage], (bg_x2, 0))
+
+        # 해파리
+        if stage == 3:
+            jelly_x -= 1
+            if jelly_x < -150:
+                jelly_x = WIDTH + random.randint(100, 300)
+                jelly_y = random.randint(80, 180)
+            win.blit(jellyfish_img, (jelly_x, jelly_y))
+
+        # 바닥
+        ground_x1 -= 6
+        ground_x2 -= 6
+        if ground_x1 <= -WIDTH: ground_x1 = WIDTH
+        if ground_x2 <= -WIDTH: ground_x2 = WIDTH
+        ground = ground_images[stage]
+        win.blit(ground, (ground_x1, HEIGHT - ground.get_height()))
+        win.blit(ground, (ground_x2, HEIGHT - ground.get_height()))
+
+        if stage == 3:
+            win.blit(bars_img, (0, 0))
+
+        # 이벤트
+        for e in pygame.event.get():
+            if e.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if e.type == pygame.KEYDOWN:
+                if e.key == pygame.K_SPACE:
+                    player.jump()
+
+        player.update()
+
+        spawn_timer -= 1
+        if spawn_timer <= 0:
+            obstacles.append(Obstacle(stage))
+            spawn_timer = max(30, 90 - stage * 15)
+
+        for obs in obstacles[:]:
+            obs.update()
+            if player.rect.colliderect(obs.rect):
+                if score > highscore:
+                    save_highscore(score)
+                    highscore = score
+                end_screen(random.choice(gameover_imgs), score, highscore)
+                return
+            if obs.x < -50:
+                obstacles.remove(obs)
+                score += 1
+            obs.draw()
+
+        win.blit(FONT.render(f"Score : {score}", True, WHITE), (10, 10))
+        win.blit(FONT.render(f"High : {highscore}", True, WHITE), (10, 35))
+
+        player.draw()
+        pygame.display.update()
+
+# ---------------- Run ----------------
+if __name__ == "__main__":
+    while True:
+        main()
